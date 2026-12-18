@@ -6,21 +6,58 @@
 <meta name="theme-color" content="#1c1d21">
 <title>Bvoice</title>
 <style>
-/*#BLOC:styles*/
 * { box-sizing: border-box; margin: 0; }
-body { background: #111418; color: #eef1f5; font-family: system-ui, sans-serif; padding: 16px; max-width: 520px; margin: auto; }
+body { background: #111418; color: #eef1f5; font-family: system-ui, sans-serif; padding: 12px 12px 130px; max-width: 520px; margin: auto; }
 h1 { font-size: 24px; margin-bottom: 12px; }
 .carte { background: #1c2128; border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.carte > * + * { margin-top: 10px; }
+.carte > p { margin-bottom: 0; }
 h2 { font-size: 16px; margin-bottom: 10px; }
 p { font-size: 14px; color: #9aa4b2; margin-bottom: 10px; line-height: 1.4; }
-button, .bouton { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; background: #4f8cff; color: #fff; text-align: center; margin-top: 8px; }
+button, .bouton { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; border: 0; border-radius: 12px; padding: 12px; font-family: inherit; font-size: 16px; font-weight: 600; background: #4f8cff; color: #fff; text-align: center; margin-top: 0; cursor: pointer; text-decoration: none; }
 button.gris, .bouton.gris { background: #30363f; }
 button.rouge { background: #e5484d; }
 button:disabled, .bouton.off { opacity: .4; pointer-events: none; }
 textarea { width: 100%; min-height: 110px; background: #111418; color: inherit; border: 1px solid #30363f; border-radius: 12px; padding: 12px; font-size: 16px; }
 audio { width: 100%; margin-top: 10px; }
-#etat { position: sticky; top: 0; background: #2a3140; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; z-index: 1; }
-/*#FIN:styles*/
+#etat { position: sticky; top: 0; background: #2a3140; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; z-index: 1; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+[hidden] { display: none !important; }
+summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 16px; font-weight: 700; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "▾"; margin-left: auto; color: #9aa4b2; transition: transform .2s; }
+details[open] > summary::after { transform: rotate(180deg); }
+.pastille { margin-left: 2px; padding: 3px 10px; border-radius: 999px; background: #2a3140; color: #cbd5e1; font-size: 12px; font-weight: 600; }
+.pastille.ok { background: #1f4d36; color: #7ee2a8; }
+.rangee { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.rangee3 { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
+.rangee3 > * { padding: 8px; font-size: 15px; }
+.label-fichier { cursor: pointer; }
+.puces { display: flex; flex-direction: column; gap: 8px; }
+.puce { display: flex; gap: 6px; }
+.puce .puce-nom { flex: 1; justify-content: flex-start; background: #262d38; }
+.puce.actif .puce-nom { background: #4f8cff; }
+.puce .puce-x { width: 52px; flex: none; }
+.vide { font-size: 13px; color: #9aa4b2; }
+#nomVoix { width: 100%; background: #111418; color: inherit; border: 1px solid #30363f; border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; }
+#barre { height: 6px; margin-top: 8px; border-radius: 3px; background: #111418; overflow: hidden; }
+#barreRemplie { display: block; height: 100%; width: 0; background: #4f8cff; transition: width .3s; }
+.ligne-info { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: #9aa4b2; }
+.interrupteur { display: flex; align-items: center; gap: 8px; color: #cbd5e1; }
+.interrupteur input { width: 20px; height: 20px; }
+#zoneResultat { border-top: 1px solid #30363f; padding-top: 12px; }
+#zoneResultat > * + * { margin-top: 10px; }
+#zoneResultat audio { margin-top: 0; }
+.ligne-vitesse { display: flex; align-items: center; gap: 10px; }
+.ligne-vitesse p { flex: 1; margin: 0; }
+.mini { width: auto; min-height: 40px; padding: 8px 14px; }
+.histo { display: flex; flex-direction: column; gap: 8px; }
+.histo-ligne { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 12px; background: #262d38; }
+.histo-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.histo-info b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.histo-info small { font-size: 12px; color: #9aa4b2; }
+.histo-actions { display: flex; gap: 6px; }
+.histo-actions button { width: 44px; min-height: 44px; padding: 0; font-size: 16px; }
+.petit { font-size: 12px; }
 </style>
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <meta property="og:title" content="Bvoice">
@@ -54,51 +91,82 @@ audio { width: 100%; margin-top: 10px; }
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./splash-640x1136.png">
 </head>
 <body>
-<!--#BLOC:interface-->
 <h1>🎙️ Ma Voix</h1>
-<div id="etat">Appuie sur « Charger le moteur ».</div>
-
-<div class="carte">
-  <h2>1. Le moteur</h2>
-  <p>Premier chargement : environ 400 Mo, en Wi-Fi. Ensuite il reste sur le téléphone.</p>
-  <button id="btnCharger">Charger le moteur</button>
+<div id="etat">
+  <span id="etatTexte">Appuie sur « Charger le moteur ».</span>
+  <div id="barre" hidden><i id="barreRemplie"></i></div>
 </div>
 
-<div class="carte">
-  <h2>2. Ma voix</h2>
-  <p>10 secondes, au calme. Lis : « Bonjour, voici ma voix. Aujourd'hui je teste une application, et je parle naturellement, sans me presser. »</p>
-  <button id="btnMicro" disabled>⏺ Enregistrer 10 s</button>
-  <label class="bouton gris off" id="btnImport">Importer un audio
-    <input type="file" id="fichier" accept="audio/*" hidden>
-  </label>
-</div>
-
-<div class="carte">
-  <h2>3. Faire parler ma voix</h2>
-  <textarea id="texte">Salut, c'est moi. Cette phrase, je ne l'ai jamais enregistrée.</textarea>
-  <button id="btnGenerer" disabled>Générer</button>
-  <button id="btnStop" class="rouge" hidden>Arrêter</button>
-  <div id="blocVitesse" hidden>
-    <p>Vitesse de lecture : <b id="valVitesse">1.00x</b></p>
-    <input type="range" id="vitesse" min="0.5" max="2" step="0.05" value="1" style="width:100%">
+<details class="carte" id="carteMoteur" open>
+  <summary>⚙️ Moteur <span class="pastille" id="pastilleMoteur">à charger</span></summary>
+  <p id="infoMoteur">Premier chargement : environ 400 Mo, en Wi-Fi. Ensuite il reste sur le téléphone.</p>
+  <div class="rangee">
+    <button id="btnCharger">Charger le moteur</button>
+    <button id="btnLiberer" class="gris">🧹 Libérer l'espace</button>
   </div>
-  <audio id="lecteur" controls hidden></audio>
-  <a id="btnWav" class="bouton gris" download="ma-voix.wav" hidden>Télécharger le WAV</a>
-</div>
+  <p class="petit" id="infoStockage"></p>
+</details>
+
+<details class="carte" open>
+  <summary>🗣️ Voix <span class="pastille" id="pastilleVoix">aucune</span></summary>
+  <div id="listeVoix" class="puces"></div>
+  <input type="text" id="nomVoix" placeholder="Nom de la nouvelle voix" maxlength="30" autocomplete="off">
+  <div class="rangee">
+    <button id="btnMicro" disabled>⏺ Enregistrer 10 s</button>
+    <label class="bouton gris off label-fichier" id="btnImport">📁 Importer un audio
+      <input type="file" id="fichier" accept="audio/*" hidden>
+    </label>
+  </div>
+  <p class="petit">10 secondes, au calme. Lis : « Bonjour, voici ma voix. Aujourd'hui je teste une application, et je parle naturellement, sans me presser. »</p>
+</details>
+
+<details class="carte" open>
+  <summary>💬 Faire parler ma voix</summary>
+  <textarea id="texte">Salut, c'est moi. Cette phrase, je ne l'ai jamais enregistrée.</textarea>
+  <div class="ligne-info">
+    <span id="compteur"></span>
+    <label class="interrupteur"><input type="checkbox" id="optStream" checked> Écouter pendant la génération</label>
+  </div>
+  <div class="rangee">
+    <button id="btnGenerer" disabled>Générer</button>
+    <button id="btnStop" class="rouge" hidden>Arrêter</button>
+  </div>
+  <div id="zoneResultat" hidden>
+    <audio id="lecteur" controls></audio>
+    <div id="blocVitesse">
+      <div class="ligne-vitesse">
+        <p>Vitesse de lecture : <b id="valVitesse">1.00x</b></p>
+        <button type="button" id="btnVitesse1" class="gris mini">1×</button>
+      </div>
+      <input type="range" id="vitesse" min="0.5" max="2" step="0.05" value="1" style="width:100%">
+    </div>
+    <div class="rangee rangee3">
+      <button type="button" id="btnRegen" class="gris" disabled>↻ Refaire</button>
+      <a id="btnWav" class="bouton gris" download="ma-voix.wav">⬇ WAV</a>
+      <button type="button" id="btnPartager" class="gris">⤴ Partager</button>
+    </div>
+  </div>
+</details>
+<details class="carte" id="carteHisto">
+  <summary>🕘 Historique <span class="pastille" id="nbHisto">0</span></summary>
+  <div id="listeHisto" class="histo"></div>
+  <p class="vide" id="videHisto">Rien pour l'instant : les audios générés apparaissent ici.</p>
+  <button type="button" id="btnViderHisto" class="gris" hidden>🗑 Tout effacer</button>
+</details>
 
 <p>Utilise uniquement ta voix, ou celle d'une personne qui est d'accord. Modèle : Pocket TTS de Kyutai (CC BY 4.0), export ONNX de KevinAHM. Moteur : pocket-voice de Hemanth.HM (MIT).</p>
-<!--#FIN:interface-->
 
 <script>
-/*#BLOC:config*/
 const MOTEUR = "https://cdn.jsdelivr.net/gh/hemanth/pocket-voice@a4496c429f1dcd6ea8faef55a21dc4b7d45636a9/";
 const MODELES = "https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/58a6d00cf13d239b6748cb0769f35c580a8f606c";
+const ORT_BASE = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/";
 const LANGUE = "french_24l";
 const FREQ = 24000;
 const DUREE_MAX = 10;
-/*#FIN:config*/
+const TOTAL_MODELES = 375e6;
+const HISTO_MAX = 15;
+const PAUSE_PARAGRAPHE = 0.4;
 
-/*#BLOC:etat*/
 const $ = id => document.getElementById(id);
 let worker = null;
 let pret = false;
@@ -106,39 +174,66 @@ let voixPrete = false;
 let occupe = false;
 let morceaux = [];
 let urlWav = null;
+let urlLecteur = null;
+let blobWav = null;
+let voixListe = [];
+let voixCourante = null;
+let fileTexte = [];
+let totalParagraphes = 0;
+let texteGenere = "";
+let annule = false;
+let enErreur = false;
+let promesseBd = null;
+let ctxLecture = null;
+let tempsSuivant = 0;
+let sourcesLecture = [];
+let attenteLecture = [];
+let lectureDemarree = false;
 
-function afficher(message) { $("etat").textContent = message; }
+function afficher(message) { $("etatTexte").textContent = message; }
 
 function majBoutons() {
   $("btnCharger").disabled = pret || occupe;
+  $("btnCharger").textContent = pret ? "✓ Moteur chargé" : "Charger le moteur";
   $("btnMicro").disabled = !pret || occupe;
   $("btnImport").classList.toggle("off", !pret || occupe);
   $("btnGenerer").disabled = !voixPrete || occupe;
+  $("btnRegen").disabled = !voixPrete || occupe;
+  $("btnLiberer").disabled = occupe;
+  $("pastilleMoteur").classList.toggle("ok", pret);
+  document.querySelectorAll("#listeVoix button").forEach(b => { b.disabled = !pret || occupe; });
 }
-/*#FIN:etat*/
 
-/*#BLOC:cache*/
-// Ce code est ajouté au début du moteur : il garde les modèles sur le téléphone.
+// Ce code est ajouté au début du moteur : il garde les modèles et les scripts sur le téléphone.
 const CODE_CACHE = `
 const vraiFetch = self.fetch.bind(self);
+const vraiImport = self.importScripts.bind(self);
+self.importScripts = (...urls) => vraiImport(...urls.map(u => CARTE_SCRIPTS[u] || u));
+let cumul = 0;
+let dernierEnvoi = 0;
 self.fetch = async (url, options) => {
   const adresse = String(url.url || url);
-  if (!adresse.includes("huggingface.co")) return vraiFetch(url, options);
+  const modele = adresse.includes("huggingface.co");
+  const moteur = adresse.includes("cdn.jsdelivr.net");
+  if (!modele && !moteur) return vraiFetch(url, options);
   let cache = null;
-  try { cache = await caches.open("ma-voix-modeles"); } catch (e) {}
+  try { cache = await caches.open(modele ? "ma-voix-modeles" : "ma-voix-moteur"); } catch (e) {}
   if (!cache) return vraiFetch(url, options);
   const deja = await cache.match(adresse);
   if (deja) return deja;
   const reponse = await vraiFetch(url, options);
   if (!reponse.ok) return reponse;
+  if (moteur) {
+    try { await cache.put(adresse, reponse.clone()); } catch (e) {}
+    return reponse;
+  }
   const nom = adresse.split("/").pop();
-  let recu = 0, dernier = 0;
   const compteur = new TransformStream({
     transform(bloc, sortie) {
-      recu += bloc.length;
-      if (recu - dernier > 2e6) {
-        dernier = recu;
-        postMessage({ type: "status", status: "Téléchargement " + nom + " : " + Math.round(recu / 1e6) + " Mo" });
+      cumul += bloc.length;
+      if (cumul - dernierEnvoi > 1e6) {
+        dernierEnvoi = cumul;
+        postMessage({ type: "progress", cumul: cumul, nom: nom });
       }
       sortie.enqueue(bloc);
     }
@@ -152,9 +247,7 @@ self.fetch = async (url, options) => {
   }
 };
 `;
-/*#FIN:cache*/
 
-/*#BLOC:moteur*/
 function remplacer(code, avant, apres) {
   if (!code.includes(avant)) throw new Error("Le moteur a changé : " + avant);
   return code.replace(avant, () => apres);
@@ -165,7 +258,7 @@ async function charger() {
   afficher("Préparation du moteur…");
   try {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-    const reponse = await fetch(MOTEUR + "inference-worker.js");
+    const reponse = await recupererScript(MOTEUR + "inference-worker.js");
     if (!reponse.ok) throw new Error("Moteur introuvable");
     let code = await reponse.text();
     // Adaptation au français
@@ -174,7 +267,9 @@ async function charger() {
     code = remplacer(code, '"https://huggingface.co/spaces/KevinAHM/pocket-tts-web/resolve/main"', '"' + MODELES + '"');
     code = remplacer(code, '"./sentencepiece.js?v=2.0.5"', '"' + MOTEUR + 'sentencepiece.js"');
     code = remplacer(code, 'let defaultVoice = bundleMetadata.predefined_voices?.includes("alba") ? "alba" : null;', 'let defaultVoice = null;');
-    const blob = new Blob([CODE_CACHE, code], { type: "text/javascript" });
+    const carte = await preparerScripts();
+    const prelude = "const CARTE_SCRIPTS = " + JSON.stringify(carte) + ";\n" + CODE_CACHE;
+    const blob = new Blob([prelude, code], { type: "text/javascript" });
     worker = new Worker(URL.createObjectURL(blob));
     worker.onmessage = e => recevoir(e.data);
     worker.onerror = e => erreur(e.message || "Le moteur a planté (mémoire insuffisante ?)");
@@ -183,38 +278,90 @@ async function charger() {
     erreur(e.message);
   }
 }
+// Renvoie un script du moteur depuis le téléphone, ou le télécharge une seule fois
+async function recupererScript(adresse) {
+  try {
+    const cache = await caches.open("ma-voix-moteur");
+    const deja = await cache.match(adresse);
+    if (deja) return deja;
+    const reponse = await fetch(adresse);
+    if (reponse.ok) await cache.put(adresse, reponse.clone());
+    return reponse;
+  } catch (e) {
+    return fetch(adresse);
+  }
+}
+// Prépare les scripts du moteur pour qu'ils se chargent sans Internet
+async function preparerScripts() {
+  const carte = {};
+  const adresses = [ORT_BASE + "ort.min.js", ORT_BASE + "ort.all.min.js", MOTEUR + "sentencepiece.js"];
+  for (const adresse of adresses) {
+    try {
+      const reponse = await recupererScript(adresse);
+      if (reponse.ok) {
+        const contenu = await reponse.arrayBuffer();
+        carte[adresse] = URL.createObjectURL(new Blob([contenu], { type: "text/javascript" }));
+      }
+    } catch (e) {}
+  }
+  return carte;
+}
 
 function erreur(message) {
   occupe = false;
+  enErreur = true;
+  fileTexte = [];
+  arreterLecture();
   $("btnStop").hidden = true;
   $("btnGenerer").hidden = false;
+  $("barre").hidden = true;
   afficher("❌ " + message);
   majBoutons();
 }
 
 async function recevoir(m) {
-  if (m.type === "status" && m.state !== "idle") afficher(m.status);
+  if (m.type === "status" && m.state === "loading") afficher(m.status);
   if (m.type === "error") erreur(m.error);
+  if (m.type === "progress") {
+    const pct = Math.min(99, Math.round(m.cumul / TOTAL_MODELES * 100));
+    $("barre").hidden = false;
+    $("barreRemplie").style.width = pct + "%";
+    afficher("Téléchargement " + pct + " % (" + Math.round(m.cumul / 1e6) + " Mo)");
+  }
   if (m.type === "loaded") {
     pret = true; occupe = false; majBoutons();
+    $("barre").hidden = true;
+    $("pastilleMoteur").textContent = "prêt";
+    $("carteMoteur").open = false;
     afficher("✅ Moteur prêt. Enregistre ta voix.");
-    const voix = await lireVoix();
-    if (voix) envoyerVoix(voix);
+    await chargerVoix();
+    const derniere = voixListe.find(v => v.id === lireDerniereVoix()) || voixListe[voixListe.length - 1];
+    if (derniere) choisirVoix(derniere); else afficherVoix();
+    majStockage();
   }
   if (m.type === "voice_encoded") {
     voixPrete = true; occupe = false; majBoutons();
-    afficher("✅ Voix prête. Écris un texte et génère.");
+    afficher("✅ Voix prête : " + (voixCourante ? voixCourante.nom : "") + ". Écris un texte et génère.");
   }
   if (m.type === "audio_chunk") {
     morceaux.push(m.data);
+    lireMorceau(m.data);
     const secondes = morceaux.reduce((s, x) => s + x.length, 0) / FREQ;
-    afficher("Génération… " + secondes.toFixed(1) + " s d'audio");
+    const numero = totalParagraphes - fileTexte.length;
+    const etiquette = totalParagraphes > 1 ? "Paragraphe " + numero + " / " + totalParagraphes + " · " : "";
+    afficher(etiquette + "Génération… " + secondes.toFixed(1) + " s d'audio");
   }
-  if (m.type === "stream_ended") terminer();
+  if (m.type === "stream_ended") {
+    if (annule || enErreur) return;
+    if (fileTexte.length) {
+      ajouterPause();
+      lancerParagraphe();
+    } else {
+      terminer();
+    }
+  }
 }
-/*#FIN:moteur*/
 
-/*#BLOC:voix*/
 async function lireVoix() {
   try {
     const cache = await caches.open("ma-voix-perso");
@@ -225,12 +372,146 @@ async function lireVoix() {
   }
 }
 
-async function garderVoix(pcm) {
+async function garderVoix(pcm, nom) {
+  const voix = { id: "v" + Date.now(), nom: nom, date: Date.now(), pcm: pcm };
+  voix.sauvee = await bdEcrire("voix", voix);
+  return voix;
+}
+// Base de données du téléphone : voix et historique
+function ouvrirBd() {
+  if (promesseBd) return promesseBd;
+  promesseBd = new Promise((ok, ko) => {
+    try {
+      const requete = indexedDB.open("bvoice", 1);
+      requete.onupgradeneeded = () => {
+        requete.result.createObjectStore("voix", { keyPath: "id" });
+        requete.result.createObjectStore("histo", { keyPath: "id" });
+      };
+      requete.onsuccess = () => ok(requete.result);
+      requete.onerror = () => ko(requete.error);
+    } catch (e) {
+      ko(e);
+    }
+  });
+  return promesseBd;
+}
+async function bdTous(magasin) {
   try {
-    const cache = await caches.open("ma-voix-perso");
-    await cache.put("/voix", new Response(pcm.slice().buffer));
+    const bd = await ouvrirBd();
+    return await new Promise((ok, ko) => {
+      const requete = bd.transaction(magasin).objectStore(magasin).getAll();
+      requete.onsuccess = () => ok(requete.result);
+      requete.onerror = () => ko(requete.error);
+    });
   } catch (e) {
-    // Pas de mémorisation (fichier ouvert hors site) : on continue sans
+    return [];
+  }
+}
+async function bdEcrire(magasin, objet) {
+  try {
+    const bd = await ouvrirBd();
+    await new Promise((ok, ko) => {
+      const transaction = bd.transaction(magasin, "readwrite");
+      transaction.objectStore(magasin).put(objet);
+      transaction.oncomplete = () => ok();
+      transaction.onerror = () => ko(transaction.error);
+      transaction.onabort = () => ko(transaction.error);
+    });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+async function bdSupprimer(magasin, id) {
+  try {
+    const bd = await ouvrirBd();
+    await new Promise((ok, ko) => {
+      const transaction = bd.transaction(magasin, "readwrite");
+      transaction.objectStore(magasin).delete(id);
+      transaction.oncomplete = () => ok();
+      transaction.onerror = () => ko(transaction.error);
+      transaction.onabort = () => ko(transaction.error);
+    });
+  } catch (e) {}
+}
+// Premier appui : demande « Sûr ? » pendant 3 secondes. Deuxième appui : exécute l'action.
+function confirmer(bouton, action) {
+  if (bouton.dataset.attente) {
+    delete bouton.dataset.attente;
+    bouton.textContent = bouton.dataset.texte;
+    action();
+    return;
+  }
+  bouton.dataset.texte = bouton.textContent;
+  bouton.dataset.attente = "1";
+  bouton.textContent = "Sûr ?";
+  setTimeout(() => {
+    if (bouton.dataset.attente) {
+      delete bouton.dataset.attente;
+      bouton.textContent = bouton.dataset.texte;
+    }
+  }, 3000);
+}
+async function chargerVoix() {
+  voixListe = (await bdTous("voix")).sort((a, b) => a.date - b.date);
+}
+function lireDerniereVoix() {
+  try { return localStorage.getItem("bvoice_voix"); } catch (e) { return null; }
+}
+function afficherVoix() {
+  const zone = $("listeVoix");
+  zone.textContent = "";
+  voixListe.forEach(v => {
+    const ligne = document.createElement("div");
+    ligne.className = "puce" + (voixCourante && voixCourante.id === v.id ? " actif" : "");
+    const choisir = document.createElement("button");
+    choisir.type = "button";
+    choisir.className = "puce-nom";
+    choisir.textContent = v.nom;
+    choisir.onclick = () => choisirVoix(v);
+    const suppr = document.createElement("button");
+    suppr.type = "button";
+    suppr.className = "puce-x gris";
+    suppr.textContent = "🗑";
+    suppr.onclick = () => confirmer(suppr, () => supprimerVoix(v));
+    ligne.append(choisir, suppr);
+    zone.append(ligne);
+  });
+  if (!voixListe.length) {
+    const vide = document.createElement("p");
+    vide.className = "vide";
+    vide.textContent = "Aucune voix enregistrée : enregistre-toi ci-dessous.";
+    zone.append(vide);
+  }
+  $("pastilleVoix").textContent = voixCourante ? voixCourante.nom : "aucune";
+  majBoutons();
+}
+function choisirVoix(voix) {
+  if (!pret || occupe) return;
+  voixCourante = voix;
+  voixPrete = false;
+  try { localStorage.setItem("bvoice_voix", voix.id); } catch (e) {}
+  afficherVoix();
+  envoyerVoix(voix.pcm.slice());
+}
+async function supprimerVoix(voix) {
+  await bdSupprimer("voix", voix.id);
+  voixListe = voixListe.filter(v => v.id !== voix.id);
+  if (voixCourante && voixCourante.id === voix.id) {
+    voixCourante = null;
+    voixPrete = false;
+  }
+  afficherVoix();
+}
+// Reprend la voix de la version précédente (cache) dans la nouvelle liste
+async function migrerAncienneVoix() {
+  if (voixListe.length) return;
+  const pcm = await lireVoix();
+  if (!pcm || pcm.length < FREQ) return;
+  const voix = await garderVoix(pcm, "Ma voix");
+  voixListe.push(voix);
+  if (voix.sauvee) {
+    try { await caches.delete("ma-voix-perso"); } catch (e) {}
   }
 }
 
@@ -258,14 +539,21 @@ async function utiliserAudio(blob) {
   try {
     const pcm = await preparerAudio(blob);
     if (pcm.length < FREQ * 3) throw new Error("Audio trop court (3 s minimum)");
-    await garderVoix(pcm);
-    envoyerVoix(pcm);
+    const nom = $("nomVoix").value.trim() || "Voix " + (voixListe.length + 1);
+    const voix = await garderVoix(pcm, nom);
+    voixListe.push(voix);
+    voixCourante = voix;
+    try { localStorage.setItem("bvoice_voix", voix.id); } catch (e) {}
+    $("nomVoix").value = "";
+    afficherVoix();
+    envoyerVoix(pcm.slice());
   } catch (e) {
     erreur(e.message);
   }
 }
 
 async function enregistrer() {
+  if (!pret || occupe) return;
   try {
     const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
     const rec = new MediaRecorder(flux);
@@ -288,22 +576,85 @@ async function enregistrer() {
     erreur("Micro refusé ou indisponible");
   }
 }
-/*#FIN:voix*/
 
-/*#BLOC:generation*/
 function generer() {
   const texte = $("texte").value.trim();
-  if (!texte) return;
+  if (!texte || !voixPrete || occupe) return;
+  fileTexte = texte.split(/\n+/).map(t => t.trim()).filter(Boolean);
+  totalParagraphes = fileTexte.length;
+  texteGenere = texte;
   morceaux = [];
+  annule = false;
+  enErreur = false;
+  arreterLecture();
+  if ($("optStream").checked) preparerLecture();
   occupe = true; majBoutons();
   $("btnGenerer").hidden = true;
   $("btnStop").hidden = false;
-  afficher("Génération…");
+  lancerParagraphe();
+}
+// Envoie le paragraphe suivant au moteur
+function lancerParagraphe() {
+  const numero = totalParagraphes - fileTexte.length + 1;
+  const texte = fileTexte.shift();
+  afficher(totalParagraphes > 1 ? "Génération… paragraphe " + numero + " / " + totalParagraphes : "Génération…");
   worker.postMessage({ type: "generate", data: { text: texte, voice: "custom" } });
+}
+function ajouterPause() {
+  const silence = new Float32Array(Math.floor(PAUSE_PARAGRAPHE * FREQ));
+  morceaux.push(silence);
+  lireMorceau(silence);
+}
+// Doit être appelé depuis un appui sur un bouton (le navigateur l'exige pour jouer du son)
+function preparerLecture() {
+  try {
+    if (!ctxLecture) ctxLecture = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctxLecture.state === "suspended") ctxLecture.resume();
+  } catch (e) {}
+}
+// Écoute pendant la génération : on attend 1,2 s d'audio d'avance pour éviter les coupures
+function lireMorceau(donnees) {
+  if (!$("optStream").checked) return;
+  attenteLecture.push(donnees);
+  if (!lectureDemarree) {
+    const secondes = attenteLecture.reduce((s, x) => s + x.length, 0) / FREQ;
+    if (secondes < 1.2) return;
+    lectureDemarree = true;
+  }
+  viderLecture(false);
+}
+function viderLecture(forcer) {
+  if (forcer && attenteLecture.length) lectureDemarree = true;
+  if (!lectureDemarree || !attenteLecture.length || !ctxLecture) return;
+  try {
+    for (const donnees of attenteLecture) {
+      const tampon = ctxLecture.createBuffer(1, donnees.length, FREQ);
+      tampon.copyToChannel(donnees, 0);
+      const source = ctxLecture.createBufferSource();
+      source.buffer = tampon;
+      source.connect(ctxLecture.destination);
+      const debut = Math.max(ctxLecture.currentTime + 0.08, tempsSuivant);
+      source.start(debut);
+      tempsSuivant = debut + tampon.duration;
+      sourcesLecture.push(source);
+      source.onended = () => { sourcesLecture = sourcesLecture.filter(s => s !== source); };
+    }
+  } catch (e) {}
+  attenteLecture = [];
+}
+function arreterLecture() {
+  sourcesLecture.forEach(s => { try { s.stop(); } catch (e) {} });
+  sourcesLecture = [];
+  attenteLecture = [];
+  lectureDemarree = false;
+  tempsSuivant = 0;
 }
 
 function arreter() {
+  annule = true;
+  fileTexte = [];
   worker.postMessage({ type: "stop" });
+  arreterLecture();
   terminer();
 }
 
@@ -311,16 +662,137 @@ function terminer() {
   occupe = false; majBoutons();
   $("btnStop").hidden = true;
   $("btnGenerer").hidden = false;
+  viderLecture(true);
   if (!morceaux.length) return afficher("Aucun son généré.");
-  audioBrut = assembler(morceaux);
-  $("lecteur").src = URL.createObjectURL(creerWav([audioBrut]));
-  $("lecteur").hidden = false;
-  $("blocVitesse").hidden = false;
+  const pcm = assembler(morceaux);
+  afficherResultat(pcm, !annule && !$("optStream").checked);
+  ajouterHistorique(pcm);
+  afficher(annule ? "⏹ Arrêté. Le début est dans le lecteur." : "✅ Terminé. Écoute le résultat.");
+}
+// Met un audio dans le lecteur et prépare le téléchargement
+function afficherResultat(pcm, lire) {
+  audioBrut = pcm;
+  const adresse = URL.createObjectURL(creerWav([pcm]));
+  if (urlLecteur) URL.revokeObjectURL(urlLecteur);
+  urlLecteur = adresse;
+  $("lecteur").src = adresse;
+  $("zoneResultat").hidden = false;
   appliquerVitesse();
   majWav();
-  $("btnWav").hidden = false;
-  afficher("✅ Terminé. Écoute le résultat.");
-  $("lecteur").play().catch(() => {});
+  if (lire) $("lecteur").play().catch(() => {});
+  if ($("zoneResultat").scrollIntoView) $("zoneResultat").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+async function partager() {
+  if (!blobWav) return;
+  try {
+    const fichier = new File([blobWav], $("btnWav").download, { type: "audio/wav" });
+    if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+      await navigator.share({ files: [fichier], title: "Ma voix" });
+    } else {
+      afficher("Partage impossible ici : utilise « ⬇ WAV ».");
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") afficher("❌ Partage impossible : utilise « ⬇ WAV ».");
+  }
+}
+function versInt16(pcm) {
+  const sortie = new Int16Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) sortie[i] = Math.max(-1, Math.min(1, pcm[i])) * 32767;
+  return sortie;
+}
+function depuisInt16(entiers) {
+  const sortie = new Float32Array(entiers.length);
+  for (let i = 0; i < entiers.length; i++) sortie[i] = entiers[i] / 32767;
+  return sortie;
+}
+async function ajouterHistorique(pcm) {
+  await bdEcrire("histo", {
+    id: "h" + Date.now(),
+    date: Date.now(),
+    texte: texteGenere,
+    voix: voixCourante ? voixCourante.nom : "",
+    duree: pcm.length / FREQ,
+    pcm16: versInt16(pcm)
+  });
+  const tous = (await bdTous("histo")).sort((a, b) => b.date - a.date);
+  for (const vieux of tous.slice(HISTO_MAX)) await bdSupprimer("histo", vieux.id);
+  rafraichirHistorique();
+}
+async function rafraichirHistorique() {
+  const liste = (await bdTous("histo")).sort((a, b) => b.date - a.date);
+  const zone = $("listeHisto");
+  zone.textContent = "";
+  $("nbHisto").textContent = liste.length;
+  $("videHisto").hidden = liste.length > 0;
+  $("btnViderHisto").hidden = liste.length === 0;
+  liste.forEach(r => {
+    const ligne = document.createElement("div");
+    ligne.className = "histo-ligne";
+    const info = document.createElement("div");
+    info.className = "histo-info";
+    const titre = document.createElement("b");
+    titre.textContent = r.texte;
+    const meta = document.createElement("small");
+    const heure = new Date(r.date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    meta.textContent = (r.voix ? r.voix + " · " : "") + r.duree.toFixed(1) + " s · " + heure;
+    info.append(titre, meta);
+    const actions = document.createElement("div");
+    actions.className = "histo-actions";
+    const ecouter = document.createElement("button");
+    ecouter.type = "button";
+    ecouter.textContent = "▶";
+    ecouter.onclick = () => { arreterLecture(); afficherResultat(depuisInt16(r.pcm16), true); };
+    const reprendre = document.createElement("button");
+    reprendre.type = "button";
+    reprendre.className = "gris";
+    reprendre.textContent = "✍";
+    reprendre.onclick = () => { $("texte").value = r.texte; majCompteur(); };
+    const suppr = document.createElement("button");
+    suppr.type = "button";
+    suppr.className = "gris";
+    suppr.textContent = "🗑";
+    suppr.onclick = () => confirmer(suppr, async () => { await bdSupprimer("histo", r.id); rafraichirHistorique(); });
+    actions.append(ecouter, reprendre, suppr);
+    ligne.append(info, actions);
+    zone.append(ligne);
+  });
+}
+async function viderHistorique() {
+  const tous = await bdTous("histo");
+  for (const r of tous) await bdSupprimer("histo", r.id);
+  rafraichirHistorique();
+}
+function majCompteur() {
+  const t = $("texte").value;
+  const p = t.split(/\n+/).filter(x => x.trim()).length;
+  $("compteur").textContent = t.length + " caractères · " + p + " paragraphe" + (p > 1 ? "s" : "");
+}
+async function majStockage() {
+  let enCache = false;
+  try {
+    const cache = await caches.open("ma-voix-modeles");
+    enCache = (await cache.keys()).length >= 6;
+  } catch (e) {}
+  let usage = "";
+  try {
+    const estimation = await navigator.storage.estimate();
+    usage = "Stockage utilisé par l'app : " + Math.round(estimation.usage / 1e6) + " Mo";
+  } catch (e) {}
+  $("infoStockage").textContent = usage;
+  if (!pret) {
+    $("infoMoteur").textContent = enCache
+      ? "Modèles déjà sur le téléphone : le chargement est rapide."
+      : "Premier chargement : environ 400 Mo, en Wi-Fi. Ensuite il reste sur le téléphone.";
+    $("pastilleMoteur").textContent = enCache ? "en cache" : "à charger";
+  }
+}
+async function libererEspace() {
+  try {
+    await caches.delete("ma-voix-modeles");
+    await caches.delete("ma-voix-moteur");
+  } catch (e) {}
+  afficher("🧹 Modèles effacés. Ils seront re-téléchargés au prochain chargement.");
+  majStockage();
 }
 
 let audioBrut = null;
@@ -372,11 +844,12 @@ function etirer(x, vitesse) {
   return res;
 }
 
-// Prépare le WAV à télécharger à la vitesse choisie
+// Prépare le WAV à télécharger et à partager, à la vitesse choisie
 function majWav() {
   if (!audioBrut) return;
   const v = parseFloat($("vitesse").value);
-  const adresse = URL.createObjectURL(creerWav([etirer(audioBrut, v)]));
+  blobWav = creerWav([etirer(audioBrut, v)]);
+  const adresse = URL.createObjectURL(blobWav);
   if (urlWav) URL.revokeObjectURL(urlWav);
   urlWav = adresse;
   $("btnWav").href = urlWav;
@@ -410,11 +883,15 @@ function creerWav(liste) {
   }
   return new Blob([vue], { type: "audio/wav" });
 }
-/*#FIN:generation*/
 
-/*#BLOC:evenements*/
 $("btnCharger").onclick = charger;
 $("btnMicro").onclick = enregistrer;
+$("btnLiberer").onclick = () => confirmer($("btnLiberer"), libererEspace);
+$("btnRegen").onclick = generer;
+$("btnPartager").onclick = partager;
+$("btnVitesse1").onclick = () => { $("vitesse").value = 1; appliquerVitesse(); majWav(); };
+$("btnViderHisto").onclick = () => confirmer($("btnViderHisto"), viderHistorique);
+$("texte").oninput = majCompteur;
 $("fichier").onchange = e => {
   if (e.target.files[0]) utiliserAudio(e.target.files[0]);
   e.target.value = "";
@@ -423,7 +900,17 @@ $("btnGenerer").onclick = generer;
 $("btnStop").onclick = arreter;
 $("vitesse").oninput = appliquerVitesse;
 $("vitesse").onchange = majWav;
-/*#FIN:evenements*/
+// Au démarrage : voix enregistrées, historique, espace utilisé
+async function initialiser() {
+  if (!navigator.share) $("btnPartager").hidden = true;
+  majCompteur();
+  await chargerVoix();
+  await migrerAncienneVoix();
+  afficherVoix();
+  await rafraichirHistorique();
+  await majStockage();
+}
+initialiser();
 </script>
 <!-- mastercode:modules:start -->
 <script>
