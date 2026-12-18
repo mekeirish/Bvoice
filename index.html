@@ -58,6 +58,22 @@ details[open] > summary::after { transform: rotate(180deg); }
 .histo-actions { display: flex; gap: 6px; }
 .histo-actions button { width: 44px; min-height: 44px; padding: 0; font-size: 16px; }
 .petit { font-size: 12px; }
+.reglages { background: #262d38; border-radius: 12px; padding: 10px 12px; }
+.reglages > * + * { margin-top: 10px; }
+.reglages summary { font-size: 14px; font-weight: 600; color: #cbd5e1; }
+.reglages .interrupteur { font-size: 14px; }
+#vu { height: 12px; border-radius: 6px; background: #111418; overflow: hidden; }
+#vuBarre { display: block; height: 100%; width: 0; border-radius: 6px; transition: width .06s linear; }
+#vuBarre.bon { background: #3ecf8e; }
+#vuBarre.faible { background: #f5a524; }
+#vuBarre.fort { background: #e5484d; }
+.bilan { background: #262d38; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.bilan > * + * { margin-top: 8px; }
+.bilan b { font-size: 14px; }
+.bilan.n0 b { color: #7ee2a8; }
+.bilan.n1 b { color: #f5c26b; }
+.bilan.n2 b { color: #ff8a8d; }
+.bilan ul { padding-left: 18px; color: #cbd5e1; line-height: 1.45; }
 </style>
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <meta property="og:title" content="Bvoice">
@@ -111,13 +127,20 @@ details[open] > summary::after { transform: rotate(180deg); }
   <summary>🗣️ Voix <span class="pastille" id="pastilleVoix">aucune</span></summary>
   <div id="listeVoix" class="puces"></div>
   <input type="text" id="nomVoix" placeholder="Nom de la nouvelle voix" maxlength="30" autocomplete="off">
+  <div id="vu" hidden><i id="vuBarre"></i></div>
   <div class="rangee">
     <button id="btnMicro" disabled>⏺ Enregistrer 10 s</button>
     <label class="bouton gris off label-fichier" id="btnImport">📁 Importer un audio
       <input type="file" id="fichier" accept="audio/*" hidden>
     </label>
   </div>
-  <p class="petit">10 secondes, au calme. Lis : « Bonjour, voici ma voix. Aujourd'hui je teste une application, et je parle naturellement, sans me presser. »</p>
+  <label class="interrupteur"><input type="checkbox" id="optNettoyer" class="reglage" checked> Nettoyer l'échantillon (recommandé)</label>
+  <div id="bilanVoix" class="bilan" hidden>
+    <b id="bilanTitre"></b>
+    <ul id="bilanListe"></ul>
+    <button type="button" id="btnRefaire" class="gris">⏺ Réenregistrer</button>
+  </div>
+  <p class="petit">Pour un bon clone : pièce calme avec des rideaux ou des tissus (pas d'écho), micro à 15-20 cm de la bouche, ton naturel et vivant. Lis : « Bonjour, voici ma voix. Aujourd'hui je teste une application, et je parle naturellement, sans me presser. »</p>
 </details>
 
 <details class="carte" open>
@@ -125,14 +148,25 @@ details[open] > summary::after { transform: rotate(180deg); }
   <textarea id="texte">Salut, c'est moi. Cette phrase, je ne l'ai jamais enregistrée.</textarea>
   <div class="ligne-info">
     <span id="compteur"></span>
-    <label class="interrupteur"><input type="checkbox" id="optStream" checked> Écouter pendant la génération</label>
+    <label class="interrupteur"><input type="checkbox" id="optStream" class="reglage" checked> Écouter pendant la génération</label>
   </div>
+  <details class="reglages">
+    <summary>🎚 Réglages du son</summary>
+    <label class="interrupteur"><input type="checkbox" id="optNorm" class="reglage" checked> Volume égal et jonctions lissées</label>
+    <label class="interrupteur"><input type="checkbox" id="optNet" class="reglage" checked> Voix plus nette (moins de graves et de sifflantes)</label>
+    <label class="interrupteur"><input type="checkbox" id="optTexte" class="reglage" checked> Préparer le texte (chiffres en lettres, abréviations)</label>
+    <div class="ligne-vitesse">
+      <p>Pause entre paragraphes : <b id="valPause">0.4 s</b></p>
+    </div>
+    <input type="range" id="pause" class="reglage" min="0.1" max="1.5" step="0.1" value="0.4" style="width:100%">
+  </details>
   <div class="rangee">
     <button id="btnGenerer" disabled>Générer</button>
     <button id="btnStop" class="rouge" hidden>Arrêter</button>
   </div>
   <div id="zoneResultat" hidden>
     <audio id="lecteur" controls></audio>
+    <label class="interrupteur" id="ligneVersion" hidden><input type="checkbox" id="optBrut"> Écouter la version brute (pour comparer)</label>
     <div id="blocVitesse">
       <div class="ligne-vitesse">
         <p>Vitesse de lecture : <b id="valVitesse">1.00x</b></p>
@@ -166,6 +200,8 @@ const DUREE_MAX = 10;
 const TOTAL_MODELES = 375e6;
 const HISTO_MAX = 15;
 const PAUSE_PARAGRAPHE = 0.4;
+const CIBLE_RMS = 0.1;
+const SEUIL_PAUSE = 1200;
 
 const $ = id => document.getElementById(id);
 let worker = null;
@@ -189,6 +225,8 @@ let tempsSuivant = 0;
 let sourcesLecture = [];
 let attenteLecture = [];
 let lectureDemarree = false;
+let audioOrigine = null;
+let audioAmeliore = null;
 
 function afficher(message) { $("etatTexte").textContent = message; }
 
@@ -534,11 +572,146 @@ async function preparerAudio(blob) {
   noeud.start();
   return (await hors.startRendering()).getChannelData(0).slice();
 }
+// Niveau (RMS) de chaque petite tranche de son
+function niveauxTrames(x, taille) {
+  const n = Math.floor(x.length / taille);
+  const niveaux = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    let somme = 0;
+    const debut = k * taille;
+    for (let i = 0; i < taille; i++) { const v = x[debut + i]; somme += v * v; }
+    niveaux[k] = Math.sqrt(somme / taille);
+  }
+  return niveaux;
+}
+function percentile(tableau, p) {
+  const t = Array.from(tableau).sort((a, b) => a - b);
+  return t.length ? t[Math.min(t.length - 1, Math.floor(p * t.length))] : 0;
+}
+// Filtre « passe-haut » (hp) ou « passe-bas » (lp) : hp 70 Hz enlève les grondements
+function biquad(x, type, fc, q) {
+  const w = 2 * Math.PI * fc / FREQ;
+  const c = Math.cos(w);
+  const a = Math.sin(w) / (2 * q);
+  let b0, b1, b2;
+  if (type === "hp") { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
+  else { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
+  const a0 = 1 + a;
+  const a1 = -2 * c / a0;
+  const a2 = (1 - a) / a0;
+  b0 /= a0; b1 /= a0; b2 /= a0;
+  const y = new Float32Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x[i]; y2 = y1; y1 = v;
+    y[i] = v;
+  }
+  return y;
+}
+// Mesure la qualité de l'enregistrement : parole, saturation, volume, bruit de fond
+function analyserEchantillon(pcm) {
+  const T = 480;
+  const niveaux = niveauxTrames(pcm, T);
+  const fort = percentile(niveaux, 0.9);
+  const bas = percentile(niveaux, 0.1);
+  let pic = 0, sature = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const a = Math.abs(pcm[i]);
+    if (a > pic) pic = a;
+    if (a >= 0.98) sature++;
+  }
+  let trames = 0;
+  niveaux.forEach(v => { if (v > fort * 0.3 && v > 0.003) trames++; });
+  const rapport = fort > 0 ? 20 * Math.log10(fort / Math.max(bas, 1e-5)) : 0;
+  return { duree: pcm.length / FREQ, parole: trames * T / FREQ, pic: pic, saturation: sature / Math.max(1, pcm.length), rapport: rapport };
+}
+// Transforme les mesures en conseils clairs (niveau 0 = bon, 1 = moyen, 2 = à refaire)
+function bilanEchantillon(a) {
+  const messages = [];
+  let niveau = 0;
+  const noter = (n, texte) => { messages.push(texte); niveau = Math.max(niveau, n); };
+  if (a.parole < 3) noter(2, "Très peu de parole (" + a.parole.toFixed(1) + " s) : parle pendant tout l'enregistrement.");
+  else if (a.parole < 6) noter(1, "Peu de parole (" + a.parole.toFixed(1) + " s) : 8 à 10 s donnent un meilleur clone.");
+  if (a.saturation > 0.01) noter(2, "Son saturé (ça grésille) : parle moins fort ou éloigne le micro.");
+  else if (a.saturation > 0.001) noter(1, "Léger écrêtage : éloigne un peu le micro.");
+  if (a.pic < 0.08) noter(1, "Volume faible : rapproche le micro (15 à 20 cm).");
+  if (a.rapport < 10) noter(2, "Beaucoup de bruit de fond : change de pièce ou ferme les fenêtres.");
+  else if (a.rapport < 16) noter(1, "Un peu de bruit de fond : une pièce plus calme améliorera la voix.");
+  const titres = ["✅ Échantillon de bonne qualité", "⚠️ Échantillon correct, améliorable", "❌ Échantillon à refaire"];
+  return { niveau: niveau, titre: titres[niveau], messages: messages };
+}
+// Filtre les graves parasites, enlève les silences aux extrémités et règle le volume
+function nettoyerEchantillon(pcm) {
+  let x = biquad(pcm, "hp", 80, 0.707);
+  const T = 240;
+  const niveaux = niveauxTrames(x, T);
+  const seuil = Math.max(0.004, percentile(niveaux, 0.9) * 0.1);
+  let d = 0, f = niveaux.length - 1;
+  while (d < f && niveaux[d] < seuil) d++;
+  while (f > d && niveaux[f] < seuil) f--;
+  const marge = Math.round(0.15 * FREQ);
+  const debut = Math.max(0, d * T - marge);
+  const fin = Math.min(x.length, (f + 1) * T + marge);
+  if (fin - debut >= 3 * FREQ) x = x.slice(debut, fin);
+  let pic = 0;
+  for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > pic) pic = a; }
+  if (pic > 0.001) {
+    const gain = Math.min(8, 0.9 / pic);
+    for (let i = 0; i < x.length; i++) x[i] *= gain;
+  }
+  return x;
+}
+function afficherBilan(bilan, nom) {
+  const zone = $("bilanVoix");
+  zone.className = "bilan n" + bilan.niveau;
+  $("bilanTitre").textContent = bilan.titre + " — « " + nom + " »";
+  const liste = $("bilanListe");
+  liste.textContent = "";
+  (bilan.messages.length ? bilan.messages : ["Rien à signaler."]).forEach(texte => {
+    const li = document.createElement("li");
+    li.textContent = texte;
+    liste.append(li);
+  });
+  $("btnRefaire").hidden = bilan.niveau === 0;
+  zone.hidden = false;
+}
+// Indicateur de niveau du micro pendant l'enregistrement. Renvoie la fonction qui l'arrête.
+function demarrerVu(flux) {
+  const zone = $("vu");
+  const barre = $("vuBarre");
+  let ctx = null;
+  let minuteur = null;
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyseur = ctx.createAnalyser();
+    analyseur.fftSize = 1024;
+    ctx.createMediaStreamSource(flux).connect(analyseur);
+    const tampon = new Float32Array(analyseur.fftSize);
+    zone.hidden = false;
+    minuteur = setInterval(() => {
+      analyseur.getFloatTimeDomainData(tampon);
+      let p = 0;
+      for (let i = 0; i < tampon.length; i++) { const a = Math.abs(tampon[i]); if (a > p) p = a; }
+      const db = 20 * Math.log10(Math.max(p, 1e-4));
+      barre.style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + "%";
+      barre.className = p > 0.9 ? "fort" : p < 0.1 ? "faible" : "bon";
+    }, 60);
+  } catch (e) {}
+  return function () {
+    if (minuteur) clearInterval(minuteur);
+    zone.hidden = true;
+    barre.style.width = "0";
+    try { if (ctx) ctx.close(); } catch (e) {}
+  };
+}
 
 async function utiliserAudio(blob) {
   try {
-    const pcm = await preparerAudio(blob);
-    if (pcm.length < FREQ * 3) throw new Error("Audio trop court (3 s minimum)");
+    const brut = await preparerAudio(blob);
+    if (brut.length < FREQ * 3) throw new Error("Audio trop court (3 s minimum)");
+    const bilan = bilanEchantillon(analyserEchantillon(brut));
+    const pcm = $("optNettoyer").checked ? nettoyerEchantillon(brut) : brut;
     const nom = $("nomVoix").value.trim() || "Voix " + (voixListe.length + 1);
     const voix = await garderVoix(pcm, nom);
     voixListe.push(voix);
@@ -546,6 +719,7 @@ async function utiliserAudio(blob) {
     try { localStorage.setItem("bvoice_voix", voix.id); } catch (e) {}
     $("nomVoix").value = "";
     afficherVoix();
+    afficherBilan(bilan, nom);
     envoyerVoix(pcm.slice());
   } catch (e) {
     erreur(e.message);
@@ -554,12 +728,16 @@ async function utiliserAudio(blob) {
 
 async function enregistrer() {
   if (!pret || occupe) return;
+  let arretVu = null;
   try {
-    const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Sans réglage automatique du volume ni suppression d'écho : ils déforment la voix
+    const flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: true } });
+    arretVu = demarrerVu(flux);
     const rec = new MediaRecorder(flux);
     const parties = [];
     rec.ondataavailable = e => parties.push(e.data);
     rec.onstop = () => {
+      arretVu();
       flux.getTracks().forEach(t => t.stop());
       utiliserAudio(new Blob(parties, { type: rec.mimeType }));
     };
@@ -573,6 +751,7 @@ async function enregistrer() {
       if (reste <= 0) { clearInterval(minuteur); rec.stop(); }
     }, 1000);
   } catch (e) {
+    if (arretVu) arretVu();
     erreur("Micro refusé ou indisponible");
   }
 }
@@ -580,7 +759,9 @@ async function enregistrer() {
 function generer() {
   const texte = $("texte").value.trim();
   if (!texte || !voixPrete || occupe) return;
-  fileTexte = texte.split(/\n+/).map(t => t.trim()).filter(Boolean);
+  const lu = $("optTexte").checked ? preparerTexte(texte) : texte;
+  fileTexte = lu.split(/\n+/).map(t => t.trim()).filter(Boolean);
+  if (!fileTexte.length) return afficher("Rien à lire dans ce texte.");
   totalParagraphes = fileTexte.length;
   texteGenere = texte;
   morceaux = [];
@@ -601,7 +782,8 @@ function lancerParagraphe() {
   worker.postMessage({ type: "generate", data: { text: texte, voice: "custom" } });
 }
 function ajouterPause() {
-  const silence = new Float32Array(Math.floor(PAUSE_PARAGRAPHE * FREQ));
+  const secondes = parseFloat($("pause").value) || PAUSE_PARAGRAPHE;
+  const silence = new Float32Array(Math.floor(secondes * FREQ));
   morceaux.push(silence);
   lireMorceau(silence);
 }
@@ -664,21 +846,21 @@ function terminer() {
   $("btnGenerer").hidden = false;
   viderLecture(true);
   if (!morceaux.length) return afficher("Aucun son généré.");
-  const pcm = assembler(morceaux);
-  afficherResultat(pcm, !annule && !$("optStream").checked);
+  const brut = assembler(morceaux);
+  let pcm = brut;
+  try { pcm = ameliorerSortie(brut); } catch (e) {}
+  afficherResultat(pcm, !annule && !$("optStream").checked, pcm !== brut ? brut : null);
   ajouterHistorique(pcm);
   afficher(annule ? "⏹ Arrêté. Le début est dans le lecteur." : "✅ Terminé. Écoute le résultat.");
 }
-// Met un audio dans le lecteur et prépare le téléchargement
-function afficherResultat(pcm, lire) {
-  audioBrut = pcm;
-  const adresse = URL.createObjectURL(creerWav([pcm]));
-  if (urlLecteur) URL.revokeObjectURL(urlLecteur);
-  urlLecteur = adresse;
-  $("lecteur").src = adresse;
+// Met un audio dans le lecteur et prépare le téléchargement. « origine » = version non traitée (pour comparer)
+function afficherResultat(pcm, lire, origine) {
+  audioAmeliore = pcm;
+  audioOrigine = origine || null;
+  $("optBrut").checked = false;
+  $("ligneVersion").hidden = !origine;
+  chargerLecteur(pcm);
   $("zoneResultat").hidden = false;
-  appliquerVitesse();
-  majWav();
   if (lire) $("lecteur").play().catch(() => {});
   if ($("zoneResultat").scrollIntoView) $("zoneResultat").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -883,6 +1065,238 @@ function creerWav(liste) {
   }
   return new Blob([vue], { type: "audio/wav" });
 }
+// Plafond doux : les pics sont arrondis au lieu d'être coupés (pas de grésillement)
+function limiter(v) {
+  const s = Math.abs(v);
+  if (s <= 0.8) return v;
+  const r = 0.8 + 0.17 * Math.tanh((s - 0.8) / 0.17);
+  return v < 0 ? -r : r;
+}
+// Sépare la parole des silences exacts (les pauses entre paragraphes)
+function decouperSegments(x) {
+  const segments = [];
+  let debut = 0;
+  let i = 0;
+  while (i < x.length) {
+    if (x[i] === 0) {
+      let j = i;
+      while (j < x.length && x[j] === 0) j++;
+      if (j - i >= SEUIL_PAUSE) {
+        if (i > debut) segments.push({ debut: debut, fin: i, silence: false });
+        segments.push({ debut: i, fin: j, silence: true });
+        debut = j;
+      }
+      i = j;
+    } else {
+      i++;
+    }
+  }
+  if (debut < x.length) segments.push({ debut: debut, fin: x.length, silence: false });
+  return segments;
+}
+// Enlève le calme en trop au début et à la fin d'un paragraphe
+function rogner(x) {
+  const T = 240;
+  const niveaux = niveauxTrames(x, T);
+  if (!niveaux.length) return x;
+  const seuil = Math.max(0.002, percentile(niveaux, 0.9) * 0.03);
+  let d = 0, f = niveaux.length - 1;
+  while (d < f && niveaux[d] < seuil) d++;
+  while (f > d && niveaux[f] < seuil) f--;
+  const debut = Math.max(0, d * T - Math.round(0.06 * FREQ));
+  const fin = Math.min(x.length, (f + 1) * T + Math.round(0.12 * FREQ));
+  return x.slice(debut, fin);
+}
+// Fondu d'entrée (8 ms) et de sortie (20 ms) pour supprimer les « clics » aux jonctions
+function fondre(x) {
+  const n = x.length;
+  const a = Math.min(Math.round(0.008 * FREQ), n >> 1);
+  const b = Math.min(Math.round(0.02 * FREQ), n >> 1);
+  for (let i = 0; i < a; i++) x[i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / a);
+  for (let i = 0; i < b; i++) x[n - 1 - i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / b);
+  return x;
+}
+// Réduit les « ssss » : la bande aiguë (> 5 kHz) n'est baissée que quand elle dépasse nettement sa moyenne (6 dB au plus)
+function adoucirSifflantes(x) {
+  // filtre passé dans les deux sens : la bande aiguë reste alignée avec la voix (pas de déphasage)
+  const aigu = biquad(biquad(x, "hp", 5000, 0.707).reverse(), "hp", 5000, 0.707).reverse();
+  const attaque = Math.exp(-1 / (FREQ * 0.002));
+  const relache = Math.exp(-1 / (FREQ * 0.04));
+  let pic = 0;
+  for (let i = 0; i < x.length; i++) { const a = Math.abs(x[i]); if (a > pic) pic = a; }
+  const env = new Float32Array(x.length);
+  let courant = 0, somme = 0, nombre = 0;
+  for (let i = 0; i < x.length; i++) {
+    const a = Math.abs(aigu[i]);
+    courant = a > courant ? attaque * courant + (1 - attaque) * a : relache * courant + (1 - relache) * a;
+    env[i] = courant;
+    if (Math.abs(x[i]) > pic * 0.05) { somme += courant; nombre++; }
+  }
+  const seuil = nombre ? 1.5 * somme / nombre : Infinity;
+  const sortie = new Float32Array(x.length);
+  for (let i = 0; i < x.length; i++) {
+    const gain = env[i] > seuil ? Math.max(0.5, Math.pow(seuil / env[i], 0.7)) : 1;
+    sortie[i] = x[i] - aigu[i] * (1 - gain);
+  }
+  return sortie;
+}
+// Amène la voix à un volume constant (mesuré sur la parole seule), avec plafond doux
+function normaliserVolume(y) {
+  const niveaux = niveauxTrames(y, 480);
+  const ref = percentile(niveaux, 0.95);
+  let somme = 0, nombre = 0;
+  niveaux.forEach(v => { if (v > ref * 0.2 && v > 0.003) { somme += v * v; nombre++; } });
+  if (!nombre) return y;
+  const gain = Math.min(6, Math.max(0.25, CIBLE_RMS / Math.sqrt(somme / nombre)));
+  const sortie = new Float32Array(y.length);
+  for (let i = 0; i < y.length; i++) sortie[i] = limiter(y[i] * gain);
+  return sortie;
+}
+// Améliore chaque paragraphe selon les réglages (volume égal, jonctions lissées, voix plus nette)
+function ameliorerSortie(pcm) {
+  const norm = $("optNorm").checked;
+  const net = $("optNet").checked;
+  if (!norm && !net) return pcm;
+  const parties = [];
+  for (const seg of decouperSegments(pcm)) {
+    if (seg.silence) { parties.push(pcm.slice(seg.debut, seg.fin)); continue; }
+    let x = pcm.slice(seg.debut, seg.fin);
+    if (net) x = adoucirSifflantes(biquad(x, "hp", 70, 0.707));
+    if (norm) x = normaliserVolume(fondre(rogner(x)));
+    parties.push(x);
+  }
+  return assembler(parties);
+}
+function chargerLecteur(pcm) {
+  audioBrut = pcm;
+  const adresse = URL.createObjectURL(creerWav([pcm]));
+  if (urlLecteur) URL.revokeObjectURL(urlLecteur);
+  urlLecteur = adresse;
+  $("lecteur").src = adresse;
+  appliquerVitesse();
+  majWav();
+}
+// Bascule entre la version améliorée et la version brute pour comparer à l'oreille
+function changerVersion() {
+  if (!audioOrigine || !audioAmeliore) return;
+  chargerLecteur($("optBrut").checked ? audioOrigine : audioAmeliore);
+  $("lecteur").play().catch(() => {});
+}
+const UN = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize"];
+const DIZAINES = ["", "", "vingt", "trente", "quarante", "cinquante", "soixante"];
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+function moinsDeCent(n, final) {
+  if (n < 17) return UN[n];
+  if (n < 20) return "dix-" + UN[n - 10];
+  if (n < 70) {
+    const d = Math.floor(n / 10), u = n % 10;
+    if (u === 0) return DIZAINES[d];
+    if (u === 1) return DIZAINES[d] + " et un";
+    return DIZAINES[d] + "-" + UN[u];
+  }
+  if (n < 80) return n === 71 ? "soixante et onze" : "soixante-" + moinsDeCent(n - 60, final);
+  if (n === 80) return final ? "quatre-vingts" : "quatre-vingt";
+  return "quatre-vingt-" + moinsDeCent(n - 80, final);
+}
+function moinsDeMille(n, final) {
+  const c = Math.floor(n / 100), r = n % 100;
+  let s = "";
+  if (c > 0) {
+    s = c === 1 ? "cent" : UN[c] + " cent";
+    if (r === 0 && final && c > 1) s += "s";
+  }
+  if (r > 0) s += (s ? " " : "") + moinsDeCent(r, final);
+  return s;
+}
+// Écrit un entier en toutes lettres, en français (jusqu'à 999 milliards)
+function nombreEnLettres(n) {
+  if (n === 0) return "zéro";
+  const parties = [];
+  let reste = n;
+  [[1e9, "milliard"], [1e6, "million"]].forEach(([valeur, nom]) => {
+    const q = Math.floor(reste / valeur);
+    if (q > 0) { parties.push(moinsDeMille(q, true) + " " + nom + (q > 1 ? "s" : "")); reste %= valeur; }
+  });
+  const mille = Math.floor(reste / 1000);
+  if (mille > 0) { parties.push(mille === 1 ? "mille" : moinsDeMille(mille, false) + " mille"); reste %= 1000; }
+  if (reste > 0) parties.push(moinsDeMille(reste, true));
+  return parties.join(" ");
+}
+// Chiffres (en texte) → mots ; les très longs nombres sont lus chiffre par chiffre
+function nombreMot(chiffres) {
+  if (chiffres.length > 12) return chiffres.split("").map(c => UN[+c]).join(" ");
+  return nombreEnLettres(parseInt(chiffres, 10));
+}
+function ordinal(n, suffixe) {
+  if (n === 1) return /^(re|ère)$/.test(suffixe) ? "première" : "premier";
+  let m = nombreEnLettres(n);
+  if (/cinq$/.test(m)) m += "u";
+  else if (/neuf$/.test(m)) m = m.slice(0, -1) + "v";
+  else if (/e$/.test(m)) m = m.slice(0, -1);
+  else if (/s$/.test(m) && !/trois$/.test(m)) m = m.slice(0, -1);
+  return m + "ième";
+}
+// Écrit en lettres ce que le moteur lit mal : chiffres, heures, dates, symboles, abréviations, emojis
+function preparerTexte(texte) {
+  let t = texte.replace(/\r/g, "");
+  t = t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d«»]/g, " ");
+  t = t.replace(/\p{Extended_Pictographic}|\uFE0F|\u200d/gu, " ");
+  t = t.replace(/[*_#`~^|<>\[\]{}]/g, " ");
+  t = t.replace(/\betc\b\.?/gi, "et cetera");
+  t = t.replace(/\bM\.(?=\s+[A-ZÀ-Ý])/g, "monsieur").replace(/\bMme\b\.?/g, "madame").replace(/\bMlle\b\.?/g, "mademoiselle").replace(/\bDr\b\.?/g, "docteur");
+  t = t.replace(/\bn°\s?/gi, "numéro ").replace(/\s?°\s?C\b/g, " degrés").replace(/°/g, " degrés");
+  t = t.replace(/&/g, " et ").replace(/\s?%/g, " pour cent").replace(/\s?€/g, " euros").replace(/\s?\$/g, " dollars");
+  t = t.replace(/\+/g, " plus ").replace(/=/g, " égale ");
+  t = t.replace(/(\d)\s?km\/h\b/gi, "$1 kilomètres à l'heure").replace(/(\d)\s?km\b/gi, "$1 kilomètres");
+  t = t.replace(/(\d)\s?kg\b/gi, "$1 kilogrammes").replace(/(\d)\s?cm\b/gi, "$1 centimètres");
+  t = t.replace(/\b(\d{1,3})((?:[ \u00a0\u202f]\d{3})+)\b/g, (m, a, b) => a + b.replace(/[ \u00a0\u202f]/g, ""));
+  t = t.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (m, j, mo, a) => {
+    if (+mo < 1 || +mo > 12 || +j < 1 || +j > 31) return m;
+    return (+j === 1 ? "premier" : nombreEnLettres(+j)) + " " + MOIS[+mo - 1] + " " + nombreEnLettres(+a);
+  });
+  t = t.replace(/\b(\d{1,2})\s?h\s?(\d{2})?\b/gi, (m, h, mi) => {
+    return nombreEnLettres(+h) + (+h > 1 ? " heures" : " heure") + (mi && +mi > 0 ? " " + nombreEnLettres(+mi) : "");
+  });
+  t = t.replace(/\b(\d+)(er|ère|re|ème|eme|e)\b/g, (m, n, s) => ordinal(+n, s));
+  t = t.replace(/\b(\d+),(\d+)\b/g, (m, a, b) => {
+    const zeros = b.match(/^0*/)[0].length;
+    const reste = b.slice(zeros);
+    const decimales = reste.length > 2 ? reste.split("").map(c => UN[+c]).join(" ") : (reste ? nombreMot(reste) : "");
+    return nombreMot(a) + " virgule " + "zéro ".repeat(zeros) + decimales;
+  });
+  t = t.replace(/\d+/g, s => {
+    let sortie = "";
+    let i = 0;
+    while (i < s.length - 1 && s[i] === "0") { sortie += "zéro "; i++; }
+    return sortie + nombreMot(s.slice(i));
+  });
+  t = t.replace(/\s[-–—]\s/g, ", ").replace(/[–—]/g, ", ").replace(/[()]/g, ", ").replace(/\//g, " ");
+  t = t.replace(/!{2,}/g, "!").replace(/\?{2,}/g, "?").replace(/…/g, "...");
+  return t.split("\n").map(ligne => {
+    let l = ligne.replace(/[ \t\u00a0]+/g, " ").replace(/\s+([,.;:!?])/g, "$1").replace(/,\s*,/g, ",").replace(/,\s*([.!?])/g, "$1").replace(/^[\s,]+/, "").trim();
+    if (/[A-Za-zÀ-ÿ0-9]$/.test(l)) l += ".";
+    return l;
+  }).join("\n");
+}
+function majPause() {
+  $("valPause").textContent = parseFloat($("pause").value).toFixed(1) + " s";
+}
+// Retrouve les réglages du son choisis la dernière fois
+function chargerReglages() {
+  let r = {};
+  try { r = JSON.parse(localStorage.getItem("bvoice_reglages")) || {}; } catch (e) {}
+  ["optNorm", "optNet", "optTexte", "optStream", "optNettoyer"].forEach(id => {
+    if (typeof r[id] === "boolean") $(id).checked = r[id];
+  });
+  if (r.pause) $("pause").value = r.pause;
+  majPause();
+  document.querySelectorAll(".reglage").forEach(el => { el.onchange = sauverReglages; });
+}
+function sauverReglages() {
+  const r = { pause: $("pause").value };
+  ["optNorm", "optNet", "optTexte", "optStream", "optNettoyer"].forEach(id => { r[id] = $(id).checked; });
+  try { localStorage.setItem("bvoice_reglages", JSON.stringify(r)); } catch (e) {}
+}
 
 $("btnCharger").onclick = charger;
 $("btnMicro").onclick = enregistrer;
@@ -898,11 +1312,15 @@ $("fichier").onchange = e => {
 };
 $("btnGenerer").onclick = generer;
 $("btnStop").onclick = arreter;
+$("btnRefaire").onclick = enregistrer;
+$("optBrut").onchange = changerVersion;
+$("pause").oninput = majPause;
 $("vitesse").oninput = appliquerVitesse;
 $("vitesse").onchange = majWav;
-// Au démarrage : voix enregistrées, historique, espace utilisé
+// Au démarrage : réglages, voix enregistrées, historique, espace utilisé
 async function initialiser() {
   if (!navigator.share) $("btnPartager").hidden = true;
+  chargerReglages();
   majCompteur();
   await chargerVoix();
   await migrerAncienneVoix();
